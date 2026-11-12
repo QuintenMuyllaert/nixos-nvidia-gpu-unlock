@@ -50,7 +50,10 @@ def sampler_stats(path):
     rows = []
     with open(path) as f:
         for row in csv.DictReader(f):
-            rows.append(row)
+            # nvidia-smi CSV headers carry unit suffixes, e.g.
+            # "clocks.current.sm [MHz]" and "power.draw [W]". Normalise them
+            # so the lookups below are stable.
+            rows.append({k.split(" [")[0].strip(): v for k, v in row.items()})
     if not rows:
         return {}
 

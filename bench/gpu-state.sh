@@ -21,7 +21,6 @@ NVSMI=$(find_bin nvidia-smi) || {
   exit 3
 }
 JOURNALCTL=$(find_bin journalctl) || JOURNALCTL=""
-MODPROBE=$(find_bin lsmod) || MODPROBE=""
 
 LABEL=${1:-}
 
@@ -29,7 +28,6 @@ state=stock
 detail="no gpu_unlock module in the kernel log"
 
 kernel_param=$(tr ' ' '\n' < /proc/cmdline | grep -E '^gpu_unlock\.' | tr '\n' ' ' || true)
-param_targets=$(echo "$kernel_param" | sed -n 's/.*gpu_unlock\.targets=\([^ ]*\).*/\1/p' || true)
 
 log_lines=""
 if [ -n "$JOURNALCTL" ]; then
@@ -52,12 +50,21 @@ fi
 targets_sys=$(cat /sys/module/gpu_unlock/parameters/targets 2>/dev/null || echo "")
 resume_sys=$(cat /sys/module/gpu_unlock/parameters/resume 2>/dev/null || echo "")
 
-read -r gpu_name gpu_pci gpu_pstate gpu_power gpu_limit gpu_sm gpu_mem gpu_temp <<< "$(
-  "$NVSMI" --query-gpu=name,pci.bus_id,pstate,power.draw,enforced.power.limit,clocks.current.sm,clocks.current.memory,temperature.gpu \
-    --format=csv,noheader,nounits | head -1
-)"
+# nvidia-smi --format=csv,noheader prints comma-separated fields with a
+# leading space after each comma; the GPU name itself contains spaces, so
+# cut on commas rather than splitting the line.
+line=$("$NVSMI" --query-gpu=name,pci.bus_id,pstate,power.draw,enforced.power.limit,clocks.current.sm,clocks.current.memory,temperature.gpu \
+  --format=csv,noheader,nounits | head -1)
+gpu_name=$(cut -d, -f1 <<< "$line")
+gpu_pci=$(cut -d, -f2 <<< "$line" | tr -d ' ')
+gpu_pstate=$(cut -d, -f3 <<< "$line" | tr -d ' ')
+gpu_power=$(cut -d, -f4 <<< "$line" | tr -d ' ')
+gpu_limit=$(cut -d, -f5 <<< "$line" | tr -d ' ')
+gpu_sm=$(cut -d, -f6 <<< "$line" | tr -d ' ')
+gpu_mem=$(cut -d, -f7 <<< "$line" | tr -d ' ')
+gpu_temp=$(cut -d, -f8 <<< "$line" | tr -d ' ')
 
-pci_slot=$(echo "$gpu_pci" | sed 's/00000000/0000/' | tr 'A-Z' 'a-z')
+pci_slot=$(echo "$gpu_pci" | sed 's/00000000/0000/' | tr '[:upper:]' '[:lower:]')
 
 printf 'state: %s\n' "$state"
 printf 'detail: %s\n' "$detail"

@@ -18,19 +18,19 @@ let
   # third-party distro's binary mirror.
   defaultKernelSource = pkgs.fetchurl {
     url = "https://download.nvidia.com/XFree86/NVIDIA-kernel-module-source/NVIDIA-kernel-module-source-610.43.03.tar.xz";
-    hash = "sha256-053z396ak39v6zhdxnjbas8brpqy87ndyp59c03079wjpdcl3233";
+    hash = "sha256-fhGJI8eiPtw2EU1jJzpG4+BOmvmGlaQiA+esLf6fwdw=";
   };
 
   defaultInstaller = pkgs.fetchurl {
     url = "https://download.nvidia.com/XFree86/Linux-x86_64/610.43.03/NVIDIA-Linux-x86_64-610.43.03-no-compat32.run";
-    hash = "sha256-141gzqc47s05a95xkxs5r7ikdln495bnakypsclxz9ihnwflb170";
+    hash = "sha256-4IRFHbcwpt8p09dPZVdJxNI248lF99lLUgXoQxj+L5A=";
   };
 
   defaultSrc = pkgs.fetchFromGitHub {
     owner = "Zagitta";
     repo = "gpu-unlock";
     rev = "7eb51bccae0a0b7e599e084d971170e9a1e82d0c";
-    hash = "sha256-0wzgld7ykqibqlg9w6x589w1gyskbh6w24va30wj5fxmahkzz86l";
+    hash = "sha256-1KD/J1S1uyI5GGoTwQ1cU/sXeEKlG54exSvi6U+j73M=";
   };
 
   firmware = pkgs.callPackage ./gpu-unlock-firmware.nix {
@@ -72,7 +72,7 @@ in
         prints them, or the literal string "all" for every supported card.
         Passed through as the {option}`gpu_unlock.targets` kernel parameter.
         Unsupported cards (Blackwell, AMD, etc.) are logged and skipped by
-        the module, not by this module.
+        the kernel module, not by this module.
       '';
     };
 
@@ -136,10 +136,12 @@ in
 
     package = mkOption {
       type = types.package;
-      internal = true;
-      readOnly = true;
       default = module;
-      description = "The gpu_unlock.ko kernel module, built for the current kernel.";
+      description = ''
+        The gpu_unlock.ko kernel module, built for the current kernel.
+        Override this to use a patched build, e.g.
+        {option}`gpu-unlock.package = pkgs.callPackage ./my-ko.nix { };`.
+      '';
     };
 
     firmware = mkOption {
@@ -189,11 +191,11 @@ in
     # extraFirmwarePaths is relative to ${config.hardware.firmware}/lib/firmware.
     boot.initrd.extraFirmwarePaths = [ "gpu-unlock" ];
 
-    # 3. Stage-1 has to be systemd for the ordering guarantee to exist.
-    #    Without it the service unit is generated into an initrd that never
-    #    runs it.
-    boot.initrd.systemd.enable = true;
-
+    # 3. Stage-1 is systemd unconditionally in current nixpkgs (scripted
+    #    initrd has been removed), so a unit ordered before systemd-udevd
+    #    gives the guarantee that the card is unlocked before any driver
+    #    probes it. Do not set boot.initrd.systemd.enable here: the option
+    #    was removed in 26.11 and setting it makes the config fail to eval.
     boot.initrd.systemd.services.gpu-unlock = mkIf cfg.initrdService {
       description = "Unlock NVIDIA GeForce tensor cores before the NVIDIA driver binds the card";
       wantedBy = [ "initrd.target" ];
@@ -227,7 +229,7 @@ in
         "gpu-unlock: mixing \"all\" with explicit PCI addresses is logged and ignored by the kernel module; use one or the other."
       ];
 
-    asserts = [
+    assertions = [
       {
         assertion = builtins.all validTarget cfg.targets;
         message = "gpu-unlock.targets must be \"all\" or full PCI addresses like 0000:e1:00.0, got ${strings.concatStringsSep ", " cfg.targets}";
@@ -238,7 +240,9 @@ in
       }
     ];
 
-    system.extraSystemBuilderCmds = ''
+    # Symlink the built module and firmware into the system path so
+    # `ls /run/current-system` can confirm what is installed.
+    system.systemBuilderCommands = ''
       ln -sv ${cfg.package} $out/gpu-unlock-module
       ln -sv ${cfg.firmware} $out/gpu-unlock-firmware
     '';

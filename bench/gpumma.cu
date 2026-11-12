@@ -153,8 +153,8 @@ static void gemm(cublasHandle_t h, const GemmType &t, int M, int N, int K,
   /* cuBLAS is column-major. Row-major C = A*B is the same as
    * C^T = B^T * A^T, so swap the operands and transpose nothing.
    * lda for B^T is N, ldb for A^T is K, ldc is N. */
-  CUBLAS_CHECK(cublasGemmEx(h, N, M, K, alpha, B, t.ab, N, A, t.ab, K, beta,
-                            C, t.c, N, t.compute, CUBLAS_GEMM_DEFAULT));
+  CUBLAS_CHECK(cublasGemmEx(h, CUBLAS_OP_N, CUBLAS_OP_N, N, M, K, alpha, B, t.ab, N,
+                            A, t.ab, K, beta, C, t.c, N, t.compute, CUBLAS_GEMM_DEFAULT));
 }
 
 static double bench(cublasHandle_t h, const GemmType &t, int M, int N, int K,

@@ -6,40 +6,71 @@
 }:
 
 # Out-of-tree gpu_unlock.ko built against the *running* NixOS kernel.
-# kernel.moduleBuildDependencies is the canonical NixOS dep set for this.
+#
+# Two NixOS-specific details that a hand-rolled `make modules` misses:
+#   * NixOS kernels are signed. kbuild's `modules_install` signs the module
+#     and emits gpu_unlock.ko.cer, which the kmod aggregator concatenates
+#     into modules.cer. Without the .cer the module closure build fails with
+#     "cat: extra/gpu_unlock.ko.cer: No such file or directory".
+#   * DEPMOD=true stops depmod from touching the live /run/current-system.
 stdenv.mkDerivation (finalAttrs: {
   pname = "gpu-unlock-module";
   version = "2.0.0";
 
   inherit src patches;
 
+  # fetchFromGitHub's tarball has a top-level directory; the module source is
+  # one level below it.
+  sourceRoot = "source/kernel/gpu_unlock";
+
   nativeBuildInputs = kernel.moduleBuildDependencies;
 
-  # Upstream's own Makefile hardcodes `uname -r`; invoking Kbuild for the
-  # specific NixOS kernel is the robust way to build.
+  kbuild = "${kernel.dev}/lib/modules/${kernel.modDirVersion}/build";
+
+  # Equivalent to linuxPackages.kernelModuleMakeFlags, which is not a
+  # top-level package, so building it from the kernel keeps this derivation
+  # self-contained.
+  makeFlags = kernel.commonMakeFlags ++ [
+    "KBUILD_OUTPUT=${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
+    "DEPMOD=true"
+    "INSTALL_MOD_STRIP=1"
+    "INSTALL_MOD_DIR=extra"
+  ];
+
   buildFlags = [ "modules" ];
 
-  makeFlags = [
-    "KDIR=${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
-    "M=$(pwd)/kernel/gpu_unlock"
-  ];
+  buildPhase = ''
+    runHook preBuild
+    make -C ${finalAttrs.kbuild} M=$PWD $makeFlags $buildFlags
+    runHook postBuild
+  '';
 
   installPhase = ''
     runHook preInstall
-
-    install -D -m644 kernel/gpu_unlock/gpu_unlock.ko \
-      $out/lib/modules/${kernel.modDirVersion}/extra/gpu_unlock.ko
-
+    make -C ${finalAttrs.kbuild} M=$PWD $makeFlags \
+      INSTALL_MOD_PATH=${placeholder "out"} \
+      modules_install
     runHook postInstall
   '';
 
-  # Kernels newer than the upstream test matrix can need API-compat
-  # patches; gpu-unlock.patches exists so those can be added from the
-  # config without touching this file.
+  # The kernel installs compressed modules, so accept .ko or .ko.xz, and
+  # require gpu_unlock.ko.cer: the signing certificate the kmod aggregator
+  # concatenates into modules.cer. Without it the initrd module closure build
+  # fails with "cat: extra/gpu_unlock.ko.cer: No such file or directory".
+  postInstall = ''
+    extra=$out/lib/modules/${kernel.modDirVersion}/extra
+    ls "$extra"/gpu_unlock.ko* > /dev/null
+    test -f "$extra/gpu_unlock.ko.cer"
+    test -s "$extra/gpu_unlock.ko.cer"
+  '';
+
+  # Kernels newer than upstream's tested range can need API-compat patches;
+  # gpu-unlock.patches exists so those can be added from the config without
+  # editing this file.
   meta = {
     description = "Kernel module unlocking full-rate FP16/BF16/TF32 tensor cores on NVIDIA GeForce";
     homepage = "https://github.com/Zagitta/gpu-unlock";
-    license = lib.licenses.gpl20only;
+    license = lib.licenses.gpl2Only;
     platforms = lib.platforms.linux;
   };
 })

@@ -49,9 +49,11 @@ mkdir -p "$DIR"
 # 1. Refuse to run against a busy card. A run that overlaps another
 #    workload is not comparable to anything.
 max_util=0
-for i in 1 2 3; do
+tick=0
+while [ "$tick" -lt 3 ]; do
   u=$("$NVSMI" --query-gpu=utilization.gpu --format=csv,noheader,nounits | head -1)
   if [ "$u" -gt "$max_util" ]; then max_util=$u; fi
+  tick=$((tick + 1))
   sleep 1
 done
 if [ "$max_util" -gt "$MAX_UTIL" ]; then

@@ -19,17 +19,18 @@ stdenv.mkDerivation (finalAttrs: {
 
   nativeBuildInputs = [ python3 zstd ];
 
-  # The extraction scripts read the installer payload; they must not be
-  # run against the read-only store path directly.
+  # fetchurl keeps the NVIDIA tarball as a file here; unpack it into a
+  # writable dir. The tarball wraps everything in one directory named
+  # NVIDIA-kernel-module-source-<version>.
   buildPhase = ''
     runHook preBuild
 
-    mkdir -p assets src
-    tar -xf ${nvidiaKernelSource} -C src
+    mkdir -p nvidia-src assets
+    tar -xf ${nvidiaKernelSource} -C nvidia-src
 
     python3 firmware/extract_gsp.py ${nvidiaInstaller} assets
     python3 firmware/extract_boot_assets.py \
-      src/NVIDIA-kernel-module-source-${driverVersion} assets
+      nvidia-src/NVIDIA-kernel-module-source-${driverVersion} assets
 
     runHook postBuild
   '';
@@ -58,7 +59,7 @@ stdenv.mkDerivation (finalAttrs: {
     # Module code is GPL-2.0; the extracted NVIDIA bytes stay under NVIDIA's
     # own redistributable-firmware terms.
     license = [
-      lib.licenses.gpl20only
+      lib.licenses.gpl2Only
       lib.licenses.unfreeRedistributableFirmware
     ];
     platforms = lib.platforms.linux;

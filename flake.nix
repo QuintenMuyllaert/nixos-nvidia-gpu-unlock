@@ -79,7 +79,7 @@
             owner = "Zagitta";
             repo = "gpu-unlock";
             rev = "7eb51bccae0a0b7e599e084d971170e9a1e82d0c";
-            hash = "sha256-0wzgld7ykqibqlg9w6x589w1gyskbh6w24va30wj5fxmahkzz86l";
+            hash = "sha256-1KD/J1S1uyI5GGoTwQ1cU/sXeEKlG54exSvi6U+j73M=";
           };
         };
         gpu-unlock-firmware = pkgs.callPackage ./nix/gpu-unlock-firmware.nix {
@@ -87,16 +87,16 @@
             owner = "Zagitta";
             repo = "gpu-unlock";
             rev = "7eb51bccae0a0b7e599e084d971170e9a1e82d0c";
-            hash = "sha256-0wzgld7ykqibqlg9w6x589w1gyskbh6w24va30wj5fxmahkzz86l";
+            hash = "sha256-1KD/J1S1uyI5GGoTwQ1cU/sXeEKlG54exSvi6U+j73M=";
           };
           driverVersion = "610.43.03";
           nvidiaKernelSource = pkgs.fetchurl {
             url = "https://download.nvidia.com/XFree86/NVIDIA-kernel-module-source/NVIDIA-kernel-module-source-610.43.03.tar.xz";
-            hash = "sha256-053z396ak39v6zhdxnjbas8brpqy87ndyp59c03079wjpdcl3233";
+            hash = "sha256-fhGJI8eiPtw2EU1jJzpG4+BOmvmGlaQiA+esLf6fwdw=";
           };
           nvidiaInstaller = pkgs.fetchurl {
             url = "https://download.nvidia.com/XFree86/Linux-x86_64/610.43.03/NVIDIA-Linux-x86_64-610.43.03-no-compat32.run";
-            hash = "sha256-141gzqc47s05a95xkxs5r7ikdln495bnakypsclxz9ihnwflb170";
+            hash = "sha256-4IRFHbcwpt8p09dPZVdJxNI248lF99lLUgXoQxj+L5A=";
           };
         };
         # Everything, so `nix run .#all` gives the whole toolset.
