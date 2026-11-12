@@ -67,7 +67,7 @@ no CUDA installed (the CUDA libraries are baked into the derivation's RPATH):
 |---|---|
 | `gpumma` | cuBLAS probe. Emits JSON lines for dense GEMM TFLOPS (`bf16`, `fp16`, `tf32`, `fp32`, `int8`), an LLM-prefill-shaped workload reporting `tokens_per_s`, and device memory copy bandwidth. Writes nothing to disk. |
 | `gpu-state` | Reports whether the unlock is active: reads the kernel command line, `/sys/module/gpu_unlock/`, and `journalctl -k -b`, plus driver, power limit, clocks, temperature, pstate. Takes a label and **exits non-zero if the label does not match reality**, so a "stock" run cannot be recorded on an already-unlocked card. |
-| `gpu-bench <label>` | Runs the suite, labelled, into `results/<label>/`. Refuses to run if the card is already busy (>10% util). Samples power/clocks/throttle reasons at 1 Hz throughout, writes `raw.jsonl`, `sampler.csv`, `meta.env`, `summary.json`. |
+| `gpu-bench <label>` | Runs the suite, labelled, into `results/<label>/`. Refuses to run if the card is busy (>10% util) or has <4 GiB free. Samples power/clocks/throttle reasons at 1 Hz throughout, writes `raw.jsonl`, `sampler.csv`, `meta.env`, `summary.json`. |
 | `gpu-summarize` | Reduces one run's `raw.jsonl` + `sampler.csv` to `summary.json` and a table. Called by `gpu-bench`; run it yourself if you want to re-reduce a saved run. |
 | `gpu-compare <before> <after>` | Delta table, geometric-mean headline for the tensor-core probes, and a **control check** that refuses to let you believe a speedup the data does not support. `--md` for a markdown table, `--csv out.csv` for a spreadsheet. |
 
@@ -155,8 +155,48 @@ ran on this machine:
   speedup claim.
 - `gpu-state` reports `state: stock` on your current system and exits 4 when
   labelled `unlocked`, so a mislabelled run cannot slip through.
-- `gpumma` compiles with `nvcc` against `cudaPackages` (CUDA 13.4) for
-  `sm_86`. **The GPU benchmarks themselves have not been run**. That is yours.
+- `gpumma` compiles with `nvcc` against `cudaPackages` (CUDA 13) for
+  `sm_86`, with no format warnings. The UUID segfault was reproduced with the
+  old code and fixed (see Troubleshooting). `gpumma --mode=meta` runs on this
+  machine and reaches `cudaSetDevice`; it fails with "out of memory" only
+  because your own job currently holds the card (100% util, 208 MiB free).
+  **The GPU benchmarks themselves have not been run**. That is yours.
+- `gpu-bench` was exercised end-to-end with `GPU_BENCH_MODES=meta` (no GPU
+  work): guards, `gpu-state`, `sampler.csv`, `meta.env` and `gpu-summarize` all
+  ran and wrote the expected files. With the guards at their defaults it
+  correctly refused your busy card with exit 5.
+
+## Troubleshooting
+
+**`gpumma` segfaulted on the meta line (fixed).** `cudaDeviceProp.uuid` is
+`cudaUUID_t = struct CUuuid_st { char bytes[16]; }`, a 16-byte struct, not a
+string. Passing it to `printf` as `%s` pushes the struct through varargs;
+`printf` reads the UUID bytes as a pointer and dereferences them as an address,
+so it segfaults before any work is measured. GCC states it directly:
+`format '%s' expects argument of type 'char*', but argument 2 has type
+'cudaUUID_t'`. The code now formats the 16 bytes into nvidia-smi's canonical
+`GPU-8-4-4-4-12` hex form, and records the PCI bus id via
+`cudaDeviceGetPCIBusId` so `raw.jsonl` pairs with `meta.env`'s `pci`.
+Reproduced and fixed: old form segfaults (rc 139), new form prints the UUID
+(rc 0). **Rebuild to pick the fix up** (`nix build .#all`, or rebuild if you
+installed the toolset into a profile).
+
+**`CUDA failure ... out of memory` at `cudaSetDevice`.** The card is saturated
+by a job already running on it, so the CUDA runtime cannot create a context.
+`gpu-bench` now refuses before starting when utilisation exceeds 10% or free
+memory is under 4 GiB (exit 5, with the cause named). Stop the job using the
+card first; `nvidia-smi` shows `memory.free`. The largest probe (`n=16384`)
+needs about 1 GiB per matrix.
+
+**`gpumma --mode=meta`** prints device metadata and does zero GPU work. Use it
+to check the tool runs and sees the right card, without benchmarking.
+
+**Refusing to run is intentional.** `gpu-bench` exits non-zero when the label
+does not match the detected state (4), the card is busy (5), free memory is
+insufficient (5), `nvidia-smi` is missing (3), or CUDA/cuBLAS calls fail (2/3).
+Numbers measured alongside another workload are not comparable, so the suite
+refuses to produce them.
+
 
 ## Caveats
 

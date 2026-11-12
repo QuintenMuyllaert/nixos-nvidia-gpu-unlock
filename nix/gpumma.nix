@@ -24,7 +24,7 @@ stdenv.mkDerivation (finalAttrs: {
     runHook preBuild
 
     # sm_86 is the RTX 3090 (GA102). fat keeps it usable on Ada/Turing too.
-    nvcc -O3 -DNDEBUG \
+    nvcc -O3 -DNDEBUG -Xcompiler=-Wall,-Wextra \
       -gencode arch=compute_86,code=sm_86 \
       -gencode arch=compute_86,code=compute_86 \
       -o gpumma gpumma.cu -lcublas -lcudart

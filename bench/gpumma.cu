@@ -29,6 +29,11 @@
     if (err__ != cudaSuccess) {                              \
       std::fprintf(stderr, "CUDA failure at %s:%d: %s\n",   \
                    __FILE__, __LINE__, cudaGetErrorString(err__)); \
+      if (err__ == cudaErrorMemoryAllocation) {              \
+        std::fprintf(stderr,                                 \
+          "hint: the card is saturated. Stop the job using it " \
+          "and run nvidia-smi to confirm free memory.\n");   \
+      }                                                      \
       std::exit(2);                                          \
     }                                                        \
   } while (0)
@@ -299,10 +304,27 @@ static void emit_meta(int gpu) {
   cudaDriverGetVersion(&driver);
   cudaRuntimeGetVersion(&runtime);
   cublasGetVersion_v2(nullptr, &cublas_ver);
+
+  /* prop.uuid is cudaUUID_t = struct CUuuid_st { char bytes[16]; }, NOT a
+   * string. Passing a struct through varargs is undefined behaviour, and
+   * printf reads the 16 struct bytes as a pointer, which segfaults. Format
+   * the bytes as nvidia-smi's GPU-<hex> form. */
+  const unsigned char *u = (const unsigned char *)prop.uuid.bytes;
+  char uuid[48];
+  std::snprintf(uuid, sizeof uuid,
+                "GPU-%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+                u[0], u[1], u[2], u[3], u[4], u[5], u[6], u[7],
+                u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15]);
+
+  char pci[32] = "unknown";
+  if (cudaDeviceGetPCIBusId(pci, sizeof pci, gpu) != cudaSuccess) {
+    std::strcpy(pci, "unknown");
+  }
+
   std::printf("{\"bench\":\"meta\",\"gpu\":%d,\"name\":\"%s\",\"cc\":\"%d.%d\","
-              "\"uuid\":\"%s\",\"driver\":%d,\"runtime\":%d,\"cublas\":%d,"
+              "\"uuid\":\"%s\",\"pci\":\"%s\",\"driver\":%d,\"runtime\":%d,\"cublas\":%d,"
               "\"sm_count\":%d,\"mem_mib\":%.0f}\n",
-              gpu, prop.name, prop.major, prop.minor, prop.uuid, driver, runtime,
+              gpu, prop.name, prop.major, prop.minor, uuid, pci, driver, runtime,
               cublas_ver, prop.multiProcessorCount, prop.totalGlobalMem / 1048576.0);
   std::fflush(stdout);
 }
@@ -349,10 +371,15 @@ static std::vector<const GemmType *> pick_types(const char *csv) {
 
 static void usage() {
   std::fprintf(stderr,
-      "usage: gpumma [--mode=gemm,xform,mem,all] [--dtypes=all|bf16,fp16,tf32,fp32,int8]\n"
+      "usage: gpumma [--mode=all,meta,mem,gemm,xform] [--dtypes=all|bf16,fp16,tf32,fp32,int8]\n"
       "             [--sizes=4096,8192,12288,16384] [--seq=2048] [--layers=32]\n"
       "             [--iters=20] [--warmup=2] [--mem-mib=512] [--gpu=0] [--seed=N]\n"
+      "mode=meta prints only the device metadata, no GPU work.\n"
       "JSON lines go to stdout. Nothing is written to disk.\n");
+}
+
+static bool valid_mode(const std::string &m) {
+  return m == "all" || m == "meta" || m == "mem" || m == "gemm" || m == "xform";
 }
 
 int main(int argc, char **argv) {
@@ -389,6 +416,12 @@ int main(int argc, char **argv) {
 
   if (iters < 1) iters = 1;
   if (warmup < 0) warmup = 0;
+
+  if (!valid_mode(mode)) {
+    std::fprintf(stderr, "unknown mode '%s'\n", mode.c_str());
+    usage();
+    return 4;
+  }
 
   CUDA_CHECK(cudaSetDevice(gpu));
 

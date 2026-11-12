@@ -62,6 +62,17 @@ if [ "$max_util" -gt "$MAX_UTIL" ]; then
   exit 5
 fi
 
+# 1b. Refuse to run when the card has no free memory: a job already on the
+#     card makes cudaSetDevice fail with "out of memory", and any numbers
+#     produced alongside it are not comparable to anything.
+min_free=${GPU_BENCH_MIN_FREE:-4096}
+mem_free=$("$NVSMI" --query-gpu=memory.free --format=csv,noheader,nounits | head -1)
+if [ "$mem_free" -lt "$min_free" ]; then
+  echo "gpu-bench: only ${mem_free} MiB of GPU memory is free; this run needs at least ${min_free}." >&2
+  echo "gpu-bench: stop the job using the card (check 'nvidia-smi'), then run again." >&2
+  exit 5
+fi
+
 # 2. Record the GPU state. gpu-state exits non-zero when the label does not
 #    match reality, so a "stock" run cannot be taken on an unlocked card.
 set +e
