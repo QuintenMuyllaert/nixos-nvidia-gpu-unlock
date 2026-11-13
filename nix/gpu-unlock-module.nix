@@ -1,5 +1,6 @@
 { lib
 , stdenv
+, pkgs
 , kernel
 , src
 , patches ? [ ]
@@ -26,6 +27,11 @@ stdenv.mkDerivation (finalAttrs: {
   nativeBuildInputs = kernel.moduleBuildDependencies;
 
   kbuild = "${kernel.dev}/lib/modules/${kernel.modDirVersion}/build";
+
+  # Shared with the test harness in tests/, so the check that runs during the
+  # build is the same code the harness exercises.
+  checkScript = pkgs.writeShellScript "check-module-install"
+    (builtins.readFile ./check-module-install.sh);
 
   # Equivalent to linuxPackages.kernelModuleMakeFlags, which is not a
   # top-level package, so building it from the kernel keeps this derivation
@@ -58,10 +64,9 @@ stdenv.mkDerivation (finalAttrs: {
   # concatenates into modules.cer. Without it the initrd module closure build
   # fails with "cat: extra/gpu_unlock.ko.cer: No such file or directory".
   postInstall = ''
-    extra=$out/lib/modules/${kernel.modDirVersion}/extra
-    ls "$extra"/gpu_unlock.ko* > /dev/null
-    test -f "$extra/gpu_unlock.ko.cer"
-    test -s "$extra/gpu_unlock.ko.cer"
+    "${finalAttrs.checkScript}" \
+      "$out/lib/modules/${kernel.modDirVersion}/extra" \
+      "${kernel.dev}/lib/modules/${kernel.modDirVersion}/build/.config"
   '';
 
   # Kernels newer than upstream's tested range can need API-compat patches;

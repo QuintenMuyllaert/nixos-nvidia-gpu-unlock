@@ -43,6 +43,84 @@ Then `nixos-rebuild switch` and **reboot**. The unlock runs in the initrd
 before the NVIDIA driver binds the card, so a reboot is required: loading the
 module by hand after boot does nothing.
 
+### Finding the PCI address (the `0000:e1:00.0` string)
+
+Run this on the machine that will run gpu-unlock, not on a different box.
+`lspci` is at `/run/current-system/sw/bin/lspci` on NixOS:
+
+```bash
+lspci -Dd 10de:
+```
+
+`10de` is NVIDIA's PCI vendor id and `-D` forces the full domain prefix, so the
+output starts with exactly the string `gpu-unlock.targets` wants. On this
+machine, verbatim:
+
+```
+0000:e1:00.0 VGA compatible controller: NVIDIA Corporation GA102 [GeForce RTX 3090] (rev a1)
+0000:e1:00.1 Audio device: NVIDIA Corporation GA102 High Definition Audio Controller (rev a1)
+```
+
+Take the address from the **display controller** line (the `.1` function is the
+HDMI/DP audio device, not a GPU). With device ids and PCI class, which is the
+form upstream's supported-GPU table uses:
+
+```bash
+lspci -Dnn | grep -i nvidia
+```
+
+```
+0000:e1:00.0 VGA compatible controller [0300]: NVIDIA Corporation GA102 [GeForce RTX 3090] [10de:2204] (rev a1)
+0000:e1:00.1 Audio device [0403]: NVIDIA Corporation GA102 High Definition Audio Controller [10de:1aef] (rev a1)
+```
+
+To confirm which driver is bound to that slot (gpu-unlock refuses a card some
+driver has already initialised, so `nvidia` must *not* be bound when the unlock
+runs, which is what the initrd ordering guarantees):
+
+```bash
+sudo lspci -Dnnk -s e1:00.0
+```
+
+```
+0000:e1:00.0 VGA compatible controller [0300]: NVIDIA Corporation GA102 [GeForce RTX 3090] [10de:2204] (rev a1)
+	Subsystem: ZOTAC International (MCO) Ltd. Device [19da:1613]
+	Kernel driver in use: nvidia
+	Kernel modules: nvidiafb, nouveau, nvidia_drm, nvidia
+```
+
+### nvidia-smi's format is different: trim it
+
+`nvidia-smi` prints the domain with **eight** digits and the bus in **upper
+case**, which is not the form the module wants:
+
+```bash
+nvidia-smi --query-gpu=pci.bus_id --format=csv,noheader
+# 00000000:E1:00.0
+```
+
+Trim the domain:
+
+```bash
+nvidia-smi --query-gpu=pci.bus_id --format=csv,noheader | sed 's/^00000000/0000/'
+# 0000:E1:00.0
+```
+
+Upper and lower case hex are both accepted by the kernel module (per upstream)
+and by this module's `gpu-unlock.targets` validation, so `0000:E1:00.0` works.
+`lspci` output is lowercase, so using `lspci` avoids the question.
+
+The format is `<domain>:<bus>:<device>.<function>` as `lspci -D` prints it.
+`gpu-state` prints the trimmed address (`gpu: NVIDIA GeForce RTX 3090 at
+0000:e1:00.0`) and `gpu-bench` records it as `pci=` in
+`results/<label>/meta.env`, so you can confirm `gpumma` measured the same card
+the unlock targets.
+
+`"all"` is fine on a single-GPU box. With two cards, list both addresses; the
+display card is unlocked too, and its boot framebuffer is removed just before
+the card's reset, so the screen goes blank from that reset until `nvidia-drm`
+takes over.
+
 Options:
 
 | option | default | what it does |
@@ -125,7 +203,9 @@ bench/gpu-state.sh             unlock detection + state snapshot
 bench/gpu-bench.sh            labelled run driver
 bench/summarize.py            raw.jsonl + sampler.csv -> summary.json
 bench/compare.py              before/after delta + control check
-flake.nix                      nixosModules.gpu-unlock, packages, devShell
+nix/check-module-install.sh   signing-aware install check (used by the build)
+tests/check-module-install.sh 11-case harness for the above
+flake.nix                      nixosModules.gpu-unlock, packages, checks, devShell
 ```
 
 `nix build .#all` gives the whole toolset; `nix run .#all` puts it on PATH.
@@ -166,6 +246,26 @@ ran on this machine:
   ran and wrote the expected files. With the guards at their defaults it
   correctly refused your busy card with exit 5.
 
+- `gpu_unlock.ko` **compiled on your kernel** (`linux-7.2.6`): your build log
+  shows `CC`, `LD`, `MODPOST`, `BTF` succeeding and `INSTALL`/`STRIP`/`XZ`
+  running. Only the `.cer` assertion failed, and that is fixed as described in
+  Troubleshooting.
+- The signing check passes your kernel's **real** `.config`
+  (`# CONFIG_MODULE_SIG is not set`) against a directory containing only
+  `gpu_unlock.ko.xz`, and still fails a signing kernel
+  (`CONFIG_MODULE_SIG_ALL=y`) against the same directory, so the check is not
+  just relaxed, it is conditional.
+- `tests/check-module-install.sh`: 11 cases, all pass, and it runs as
+  `nix flake check`.
+- `nix flake check` also builds `gpu_unlock.ko` for `linuxPackages` (6.18.62),
+  `linuxPackages_6_12` (6.12.116), `linuxPackages_latest` (7.3.3) and
+  `linuxPackages_zen` (7.2.15-zen1). All four pass, so the 7.2 API family your
+  `linux-7.2.6` sits in is covered by a real build, not by simulation.
+  `nix flake check` reports `all checks passed!`.
+- `gpumma` compiles with `-Wall -Wextra` through `-Xcompiler` with no
+  warnings. The UUID format is byte-identical to `nvidia-smi
+  --query-gpu=uuid` on this machine (`GPU-61edbe13-701d-a3de-6632-283836b721fa`).
+
 ## Troubleshooting
 
 **`gpumma` segfaulted on the meta line (fixed).** `cudaDeviceProp.uuid` is
@@ -198,14 +298,105 @@ Numbers measured alongside another workload are not comparable, so the suite
 refuses to produce them.
 
 
+### Kernel module signing: the `gpu_unlock.ko.cer` failure
+
+A build that fails in `installPhase` with a message about
+`gpu_unlock.ko.cer` means the kernel you are building against does not sign
+modules. Recent nixpkgs kernels set `CONFIG_MODULE_SIG_ALL=y` and sign every
+module with `kmodigest`, which emits `<module>.ko.cer`; the kmod aggregator cats
+those certificates into `modules.cer`, so a missing certificate does break the
+initrd build. Kernels with `# CONFIG_MODULE_SIG is not set` cannot sign at all:
+no certificate is produced, and requiring one is a bug in this module, not in
+the kernel.
+
+The certificate is genuinely required downstream.
+`pkgs/os-specific/linux/kmod/aggregator.nix` runs, in `postBuild`:
+
+```sh
+sed "1,$(wc -l < modules.order)d; s/\.ko.*/.ko.cer/" modules.dep \
+    | xargs -d'\n' cat >> modules.cer
+```
+
+It skips the first *N* lines of `modules.dep` (*N* = line count of
+`modules.order`, the in-tree modules) and cats `<module>.ko.cer` for every
+remaining line. Remaining lines are the **external** modules, which is exactly
+`gpu_unlock.ko`. Verified by building `pkgs.aggregateModules` with the
+certificate removed:
+
+```
+cat: extra/gpu_unlock.ko.cer: No such file or directory
+```
+
+So the file must exist. The check reads the kernel's own config
+(`${kernel.dev}/lib/modules/${kernel.modDirVersion}/build/.config`) and
+handles each case:
+
+- `CONFIG_MODULE_SIG_ALL=y` → module **and** non-empty `.cer` required. The
+  kernel signed, so a missing certificate means signing itself broke; fail
+  loudly.
+- signing disabled (`# CONFIG_MODULE_SIG is not set`) → the kernel produced no
+  certificate, so the check **creates an empty one**. The unsigned module
+  loads (the kernel does not verify signatures) and the aggregator's `cat`
+  succeeds, appending zero bytes to `modules.cer`.
+- kernel config unreadable → empty certificate created, reported as such.
+
+`nix build .#gpu-unlock-module` runs the check, so it fails loudly with the
+reason named rather than in the initrd build.
+
+An unsigned module loads fine when the kernel does not enforce signing. If
+`CONFIG_MODULE_SIG_FORCE=y` is set, or the kernel is in `lockdown` integrity
+mode, the kernel refuses unsigned modules and gpu_unlock cannot load. Check
+`cat /sys/kernel/security/lockdown` and `CONFIG_MODULE_SIG_FORCE` in your
+kernel config before blaming the module.
+
+`Warning: modules_install: missing 'System.map' file. Skipping depmod.` printed
+during the build is harmless: `DEPMOD=true` means depmod is never run against
+the live system, and the module closure build runs its own depmod.
+
+`tests/check-module-install.sh` (run by `nix flake check`) covers signed and
+unsigned kernels, `.ko`/`.ko.xz`/`.ko.zst`, missing certificate, empty
+certificate, certificate-only directories, and unreadable kernel config.
+
+### Custom kernels: the `linux-7.2.6` case
+
+`birdiePC` runs `linux-7.2.6`, a kernel outside nixpkgs. Its build log showed the
+module compiling (`CC`, `LD`, `MODPOST`, `BTF`) and `INSTALL` / `STRIP` / `XZ`
+running, then failing in `installPhase`. The cause was this module's own
+`postInstall` check demanding `gpu_unlock.ko.cer` on a kernel whose config has
+`# CONFIG_MODULE_SIG is not set`: that kernel cannot sign, so no certificate
+exists, and requiring one was a bug here, not in the kernel.
+
+The check now reads the kernel's own `.config` and requires the certificate only
+when `CONFIG_MODULE_SIG_ALL=y`. `gpu_unlock.ko` also builds against
+`linuxPackages_zen` (`7.2.15-zen1`), verified as a real nix build that produced
+`gpu_unlock.ko.xz` + `gpu_unlock.ko.cer`.
+
+Nothing to change on your side: `gpu-unlock.package` is computed from
+`config.boot.kernelPackages`, so your own kernel is used automatically, and the
+fix is in the derivation.
+
+To build the module for a specific kernel family without touching a config:
+
+```bash
+nix build .#gpu-unlock-module-zen    # 7.2.15-zen1  (the 7.2 API family)
+nix build .#gpu-unlock-module-lts    # pkgs.linuxPackages
+nix build .#gpu-unlock-module-6_12
+nix build .#gpu-unlock-module        # linuxPackages_latest
+```
+
+`nix flake check` builds all four plus the signing harness, so a kernel API
+change that breaks `gpu_unlock.ko` fails the check instead of your rebuild.
+`linuxPackages_7_2` is deliberately not in that list: nixpkgs removed it as end
+of life, so the 7.2 family is covered by the zen kernel.
+
 ## Caveats
 
 - The module builds against `config.boot.kernelPackages`, so it follows your
-  kernel. NVIDIA 595.112.07 is available in nixpkgs for `linuxPackages_latest`
-  (7.3.1, your current setup), `linuxPackages_zen` (7.2.15-zen1) and
-  `linuxPackages_6_12` (6.12.115). Kernels outside upstream's tested range may
-  need a patch from `gpu-unlock.patches`; the module will fail loudly, not
-  silently.
+  kernel. NVIDIA 595.112.07 (your driver) is available in nixpkgs for
+  `linuxPackages` (6.18.62), `linuxPackages_latest` (7.3.3), `linuxPackages_zen`
+  (7.2.15-zen1) and `linuxPackages_6_12` (6.12.116); all four are built by
+  `nix flake check`. Kernels outside upstream's tested range may need a patch
+  from `gpu-unlock.patches`; the module fails loudly, not silently.
 - Laptops: the card must never be fully powered off, or the unlock silently
   resets. Your box is a desktop, so this does not apply.
 - Blackwell is not supported. Your 3090 is GA102, the most-tested target.

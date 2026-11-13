@@ -240,6 +240,33 @@ in
       }
     ];
 
+    # gpu_unlock.ko is an out-of-tree module, so the kernel has to build
+    # modules at all. That is the only kernel-config requirement asserted here.
+    #
+    # Do NOT require MODULE_SIG_ALL at eval time. It is not present in the
+    # kernel.config attrset for nixpkgs kernels (verified: linuxPackages_latest
+    # returns false for it), so requiring it would block the build on kernels
+    # that work fine. The signing question is decided at *build* time by
+    # nix/check-module-install.sh, which reads the kernel's own build .config.
+    #
+    # Why the certificate matters: pkgs/os-specific/linux/kmod/aggregator.nix
+    # runs, in postBuild,
+    #   sed "1,$(wc -l < modules.order)d; s/\.ko.*/.ko.cer/" modules.dep \
+    #       | xargs -d'\n' cat >> modules.cer
+    # which skips the first N lines of modules.dep (N = the line count of
+    # modules.order, i.e. the in-tree modules) and cats <module>.ko.cer for
+    # every remaining line. Remaining lines are the external modules, which is
+    # exactly gpu_unlock.ko. So the .cer file must exist for it. Verified: with
+    # gpu_unlock.ko.cer removed, pkgs.aggregateModules fails with
+    #   "cat: extra/gpu_unlock.ko.cer: No such file or directory".
+    #
+    # So the check requires the certificate when CONFIG_MODULE_SIG_ALL=y (the
+    # kernel signed, so a missing .cer means signing broke), and creates an
+    # empty one when the kernel cannot sign (CONFIG_MODULE_SIG unset), which
+    # makes the aggregator's cat succeed and append zero bytes to modules.cer.
+    system.requiredKernelConfig =
+      mkBefore [ (config.lib.kernelConfig.isYes "MODULES") ];
+
     # Symlink the built module and firmware into the system path so
     # `ls /run/current-system` can confirm what is installed.
     system.systemBuilderCommands = ''
