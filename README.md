@@ -25,7 +25,9 @@ Add the flake as an input, import the module, enable it:
 ```nix
 # flake.nix
 inputs.gpu-unlock = {
-  url = "github:your-name/gpu-unlock";   # or path:/home/quinten/Desktop/benchmark
+  url = "github:QuintenMuyllaert/nixos-nvidia-gpu-unlock";
+  # or, while developing locally:
+  # url = "path:/home/quinten/Desktop/benchmark";
 };
 
 # in your host config (e.g. hosts/freedom/configuration.nix)
