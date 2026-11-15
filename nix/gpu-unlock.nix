@@ -191,11 +191,12 @@ in
     # extraFirmwarePaths is relative to ${config.hardware.firmware}/lib/firmware.
     boot.initrd.extraFirmwarePaths = [ "gpu-unlock" ];
 
-    # 3. Stage-1 is systemd unconditionally in current nixpkgs (scripted
-    #    initrd has been removed), so a unit ordered before systemd-udevd
-    #    gives the guarantee that the card is unlocked before any driver
-    #    probes it. Do not set boot.initrd.systemd.enable here: the option
-    #    was removed in 26.11 and setting it makes the config fail to eval.
+    # 3. Stage-1 is systemd. Scripted stage 1 was deprecated in 26.05 (where
+    #    boot.initrd.systemd.enable defaulted to true and could be set false to
+    #    revert) and removed in 26.11, where using that option now errors. So a
+    #    unit ordered before systemd-udevd is what guarantees the card is
+    #    unlocked before any driver probes it. Do not set
+    #    boot.initrd.systemd.enable here: it breaks evaluation on 26.11.
     boot.initrd.systemd.services.gpu-unlock = mkIf cfg.initrdService {
       description = "Unlock NVIDIA GeForce tensor cores before the NVIDIA driver binds the card";
       wantedBy = [ "initrd.target" ];
