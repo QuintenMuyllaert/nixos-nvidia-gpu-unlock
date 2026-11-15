@@ -8,3 +8,6 @@ __pycache__/
 # nix build links
 result
 result-*
+
+# verification scratch
+scratch/
