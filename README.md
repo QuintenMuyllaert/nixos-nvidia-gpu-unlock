@@ -226,7 +226,7 @@ on a 3090.
 FP32 GEMM and memory bandwidth are in the suite as controls. gpu-unlock does not
 touch them. If they move by more than 3% between your two runs, the machine was
 not in the same state (clocks, power limit, background load, thermal
-throttling) and `gpu-compare` says the tensor delta is not attributable to the
+throttling), and `gpu-compare` says the tensor delta is not attributable to the
 unlock. That is the failure mode behind most "I measured a 40% speedup" posts,
 and it caught one probe in the run quoted above.
 
