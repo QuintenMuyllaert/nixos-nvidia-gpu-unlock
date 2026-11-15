@@ -1,0 +1,10 @@
+# gpu-bench writes its runs here
+results/
+
+# Python bytecode from the bench scripts
+__pycache__/
+*.pyc
+
+# nix build links
+result
+result-*
