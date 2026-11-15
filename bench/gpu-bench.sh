@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # gpu-bench: run the whole suite once, labelled, into results/<label>/.
 #
-#   gpu-bench stock      # before: gpu-unlock disabled, rebooted
-#   gpu-bench unlocked   # after:  gpu-unlock enabled, rebooted
+#   gpu-bench stock      # before: nvidia-gpu-unlock disabled, rebooted
+#   gpu-bench unlocked   # after:  nvidia-gpu-unlock enabled, rebooted
 #   gpu-compare stock unlocked
 #
 # Tunables (env):

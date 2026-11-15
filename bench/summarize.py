@@ -2,7 +2,7 @@
 """Reduce one gpu-bench run into summary.json and print a readable table.
 
 Primary metric per probe:
-  gemm  -> tflops          (bf16/fp16/tf32 are the ones gpu-unlock moves)
+  gemm  -> tflops          (bf16/fp16/tf32 are the ones nvidia-gpu-unlock moves)
   xform -> tokens_per_s
   mem   -> gbytes_per_s    (control)
 Plus the 1 Hz power/clock/throttle sampler, so a speedup can be attributed

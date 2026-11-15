@@ -91,7 +91,7 @@ if [ -n "$LABEL" ]; then
       ;;
     unlocked|after|on)
       if [ "$state" != unlocked ]; then
-        printf 'WARNING: label "%s" but the card looks %s. Reboot after enabling gpu-unlock.\n' "$LABEL" "$state" >&2
+        printf 'WARNING: label "%s" but the card looks %s. Reboot after enabling nvidia-gpu-unlock.\n' "$LABEL" "$state" >&2
         exit 4
       fi
       ;;

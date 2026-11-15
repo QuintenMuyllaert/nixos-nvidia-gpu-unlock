@@ -45,7 +45,7 @@ for f in "$extra/gpu_unlock.ko" "$extra/gpu_unlock.ko.zst" \
 done
 
 if [ -z "$ko" ]; then
-  echo "gpu-unlock: gpu_unlock.ko was not installed into $extra" >&2
+  echo "nvidia-gpu-unlock: gpu_unlock.ko was not installed into $extra" >&2
   exit 1
 fi
 
@@ -54,32 +54,32 @@ if [ ! -f "$cfg" ]; then
   # aggregator finds a file, and say so.
   if [ ! -f "$cer" ]; then
     : > "$cer"
-    echo "gpu-unlock: created empty gpu_unlock.ko.cer (kernel config unreadable at $cfg)"
+    echo "nvidia-gpu-unlock: created empty gpu_unlock.ko.cer (kernel config unreadable at $cfg)"
   else
-    echo "gpu-unlock: ok (certificate present, kernel config unreadable)"
+    echo "nvidia-gpu-unlock: ok (certificate present, kernel config unreadable)"
   fi
   exit 0
 fi
 
 if grep -q '^CONFIG_MODULE_SIG_ALL=y' "$cfg"; then
   if [ ! -s "$cer" ]; then
-    echo "gpu-unlock: kernel has CONFIG_MODULE_SIG_ALL=y but gpu_unlock.ko.cer is missing." >&2
-    echo "gpu-unlock: module signing is enabled, so modules_install should have signed" >&2
-    echo "gpu-unlock: the module and produced the certificate. A missing .cer makes the" >&2
-    echo "gpu-unlock: aggregator fail on 'cat extra/gpu_unlock.ko.cer'." >&2
+    echo "nvidia-gpu-unlock: kernel has CONFIG_MODULE_SIG_ALL=y but gpu_unlock.ko.cer is missing." >&2
+    echo "nvidia-gpu-unlock: module signing is enabled, so modules_install should have signed" >&2
+    echo "nvidia-gpu-unlock: the module and produced the certificate. A missing .cer makes the" >&2
+    echo "nvidia-gpu-unlock: aggregator fail on 'cat extra/gpu_unlock.ko.cer'." >&2
     exit 1
   fi
-  echo "gpu-unlock: ok (signed: $ko + gpu_unlock.ko.cer)"
+  echo "nvidia-gpu-unlock: ok (signed: $ko + gpu_unlock.ko.cer)"
   exit 0
 fi
 
 # Kernel cannot sign: no certificate is produced, and none is verified. The
 # aggregator still needs the file to exist, so create an empty one.
 if [ -f "$cer" ]; then
-  echo "gpu-unlock: note: .cer present although kernel config has no CONFIG_MODULE_SIG_ALL" >&2
-  echo "gpu-unlock: ok (unsigned kernel: $ko)"
+  echo "nvidia-gpu-unlock: note: .cer present although kernel config has no CONFIG_MODULE_SIG_ALL" >&2
+  echo "nvidia-gpu-unlock: ok (unsigned kernel: $ko)"
   exit 0
 fi
 : > "$cer"
-echo "gpu-unlock: ok (unsigned kernel: $ko + empty gpu_unlock.ko.cer)"
+echo "nvidia-gpu-unlock: ok (unsigned kernel: $ko + empty gpu_unlock.ko.cer)"
 exit 0

@@ -1,7 +1,7 @@
 { config, lib, pkgs, ... }:
 
 let
-  cfg = config.gpu-unlock;
+  cfg = config.nvidia-gpu-unlock;
 
   inherit
     (lib)
@@ -33,11 +33,11 @@ let
     hash = "sha256-1KD/J1S1uyI5GGoTwQ1cU/sXeEKlG54exSvi6U+j73M=";
   };
 
-  firmware = pkgs.callPackage ./gpu-unlock-firmware.nix {
+  firmware = pkgs.callPackage ./nvidia-gpu-unlock-firmware.nix {
     inherit (cfg) src driverVersion nvidiaKernelSource nvidiaInstaller;
   };
 
-  module = pkgs.callPackage ./gpu-unlock-module.nix {
+  module = pkgs.callPackage ./nvidia-gpu-unlock-module.nix {
     inherit (cfg) src patches;
     kernel = config.boot.kernelPackages.kernel;
   };
@@ -55,7 +55,7 @@ let
   validTarget = t: t == "all" || builtins.match "[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\\.[0-9a-fA-F]" t != null;
 in
 {
-  options.gpu-unlock = {
+  options.nvidia-gpu-unlock = {
 
     enable = mkEnableOption ''
       full-rate FP16/BF16/TF32 tensor cores on NVIDIA GeForce (Zagitta gpu-unlock).
@@ -121,7 +121,7 @@ in
       type = types.package;
       default = defaultKernelSource;
       description = ''
-        NVIDIA-kernel-module-source tarball for {option}`gpu-unlock.driverVersion`.
+        NVIDIA-kernel-module-source tarball for {option}`nvidia-gpu-unlock.driverVersion`.
       '';
     };
 
@@ -129,7 +129,7 @@ in
       type = types.package;
       default = defaultInstaller;
       description = ''
-        Official NVIDIA .run installer for {option}`gpu-unlock.driverVersion`.
+        Official NVIDIA .run installer for {option}`nvidia-gpu-unlock.driverVersion`.
         The GSP firmware is read out of its payload, without running it.
       '';
     };
@@ -140,7 +140,7 @@ in
       description = ''
         The gpu_unlock.ko kernel module, built for the current kernel.
         Override this to use a patched build, e.g.
-        {option}`gpu-unlock.package = pkgs.callPackage ./my-ko.nix { };`.
+        {option}`nvidia-gpu-unlock.package = pkgs.callPackage ./my-ko.nix { };`.
       '';
     };
 
@@ -197,7 +197,7 @@ in
     #    unit ordered before systemd-udevd is what guarantees the card is
     #    unlocked before any driver probes it. Do not set
     #    boot.initrd.systemd.enable here: it breaks evaluation on 26.11.
-    boot.initrd.systemd.services.gpu-unlock = mkIf cfg.initrdService {
+    boot.initrd.systemd.services.nvidia-gpu-unlock = mkIf cfg.initrdService {
       description = "Unlock NVIDIA GeForce tensor cores before the NVIDIA driver binds the card";
       wantedBy = [ "initrd.target" ];
       before = [ "systemd-udevd.service" "systemd-modules-load.service" ];
@@ -221,23 +221,23 @@ in
 
     warnings =
       optionals (!cfg.resume) [
-        "gpu-unlock: resume = false means the card silently returns to half tensor-core speed after every suspend-to-RAM."
+        "nvidia-gpu-unlock: resume = false means the card silently returns to half tensor-core speed after every suspend-to-RAM."
       ]
       ++ optionals (!hasNvidiaDriver) [
-        "gpu-unlock: the NVIDIA kernel module is not in boot.extraModulePackages, so there is no driver to unlock ahead of. Enable hardware.nvidia."
+        "nvidia-gpu-unlock: the NVIDIA kernel module is not in boot.extraModulePackages, so there is no driver to unlock ahead of. Enable hardware.nvidia."
       ]
       ++ optionals (builtins.length cfg.targets > 1 && builtins.any (t: t == "all") cfg.targets) [
-        "gpu-unlock: mixing \"all\" with explicit PCI addresses is logged and ignored by the kernel module; use one or the other."
+        "nvidia-gpu-unlock: mixing \"all\" with explicit PCI addresses is logged and ignored by the kernel module; use one or the other."
       ];
 
     assertions = [
       {
         assertion = builtins.all validTarget cfg.targets;
-        message = "gpu-unlock.targets must be \"all\" or full PCI addresses like 0000:e1:00.0, got ${strings.concatStringsSep ", " cfg.targets}";
+        message = "nvidia-gpu-unlock.targets must be \"all\" or full PCI addresses like 0000:e1:00.0, got ${strings.concatStringsSep ", " cfg.targets}";
       }
       {
         assertion = cfg.targets != [ ];
-        message = "gpu-unlock.targets is empty; the module would load and do nothing.";
+        message = "nvidia-gpu-unlock.targets is empty; the module would load and do nothing.";
       }
     ];
 
@@ -271,8 +271,8 @@ in
     # Symlink the built module and firmware into the system path so
     # `ls /run/current-system` can confirm what is installed.
     system.systemBuilderCommands = ''
-      ln -sv ${cfg.package} $out/gpu-unlock-module
-      ln -sv ${cfg.firmware} $out/gpu-unlock-firmware
+      ln -sv ${cfg.package} $out/nvidia-gpu-unlock-module
+      ln -sv ${cfg.firmware} $out/nvidia-gpu-unlock-firmware
     '';
   };
 }

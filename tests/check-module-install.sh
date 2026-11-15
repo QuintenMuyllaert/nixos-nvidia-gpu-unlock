@@ -5,7 +5,7 @@
 # asserts the check's exit status, and asserts what happened to
 # gpu_unlock.ko.cer. The point is to cover the kernel configs NixOS ships
 # (CONFIG_MODULE_SIG_ALL=y) and kernels with module signing disabled, which is
-# the case that broke gpu-unlock-module builds on kernel 7.2.6. The
+# the case that broke nvidia-gpu-unlock-module builds on kernel 7.2.6. The
 # certificate must exist for pkgs.aggregateModules, which cats
 # <module>.ko.cer for every external module in modules.dep, so the check
 # creates an empty certificate when the kernel cannot sign.

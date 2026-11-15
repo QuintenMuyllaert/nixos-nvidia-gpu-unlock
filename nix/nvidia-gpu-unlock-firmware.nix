@@ -12,7 +12,7 @@
 # needs. Both inputs are the official NVIDIA downloads, fetched by hash,
 # so nothing is pulled from a third-party distro's binary mirror.
 stdenv.mkDerivation (finalAttrs: {
-  pname = "gpu-unlock-firmware";
+  pname = "nvidia-gpu-unlock-firmware";
   version = "2.0.0-${driverVersion}";
 
   inherit src;
@@ -42,9 +42,9 @@ stdenv.mkDerivation (finalAttrs: {
     cp -r assets/*.bin $out/lib/firmware/gpu-unlock/${driverVersion}/
 
     install -Dm644 assets/NVIDIA-LICENSE \
-      $out/share/licenses/gpu-unlock-firmware/NVIDIA-LICENSE
+      $out/share/licenses/nvidia-gpu-unlock-firmware/NVIDIA-LICENSE
     install -Dm644 firmware/NOTICE.md \
-      $out/share/licenses/gpu-unlock-firmware/NOTICE.md
+      $out/share/licenses/nvidia-gpu-unlock-firmware/NOTICE.md
 
     runHook postInstall
   '';

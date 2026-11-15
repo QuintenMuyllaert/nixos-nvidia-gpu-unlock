@@ -19,7 +19,7 @@
       gpumma = pkgs.callPackage ./nix/gpumma.nix { };
 
       # Pinned Zagitta/gpu-unlock source, shared by the packages, the checks
-      # and the NixOS module's default. Keep in sync with gpu-unlock.src.
+      # and the NixOS module's default. Keep in sync with nvidia-gpu-unlock.src.
       moduleSrc = pkgs.fetchFromGitHub {
         owner = "Zagitta";
         repo = "gpu-unlock";
@@ -27,7 +27,7 @@
         hash = "sha256-1KD/J1S1uyI5GGoTwQ1cU/sXeEKlG54exSvi6U+j73M=";
       };
 
-      moduleFor = kernelPackages: pkgs.callPackage ./nix/gpu-unlock-module.nix {
+      moduleFor = kernelPackages: pkgs.callPackage ./nix/nvidia-gpu-unlock-module.nix {
         kernel = kernelPackages.kernel;
         src = moduleSrc;
       };
@@ -38,7 +38,7 @@
       # (end of life), so it cannot be a check input. A kernel outside nixpkgs
       # (a custom linux-7.2.6, for example) is not covered here: build the
       # module for it with `nix build` and an explicit `kernel` argument, and
-      # use gpu-unlock.patches when the build fails.
+      # use nvidia-gpu-unlock.patches when the build fails.
       checkKernels = [
         pkgs.linuxPackages
         pkgs.linuxPackages_6_12
@@ -91,7 +91,7 @@
 
     in
     {
-      nixosModules.gpu-unlock = ./nix/gpu-unlock.nix;
+      nixosModules.nvidia-gpu-unlock = ./nix/nvidia-gpu-unlock.nix;
 
       packages.${system} = {
         inherit
@@ -101,15 +101,15 @@
           gpu-compare
           gpu-bench
           ;
-        gpu-unlock-module = moduleFor pkgs.linuxPackages_latest;
+        nvidia-gpu-unlock-module = moduleFor pkgs.linuxPackages_latest;
         # Build the module for a specific kernel family, so a kernel outside
         # the default can be tested without editing any file. In a NixOS
-        # config gpu-unlock.package is computed from config.boot.kernelPackages,
+        # config nvidia-gpu-unlock.package is computed from config.boot.kernelPackages,
         # so your own kernel is used automatically.
-        gpu-unlock-module-lts = moduleFor pkgs.linuxPackages;
-        gpu-unlock-module-6_12 = moduleFor pkgs.linuxPackages_6_12;
-        gpu-unlock-module-zen = moduleFor pkgs.linuxPackages_zen;
-        gpu-unlock-firmware = pkgs.callPackage ./nix/gpu-unlock-firmware.nix {
+        nvidia-gpu-unlock-module-lts = moduleFor pkgs.linuxPackages;
+        nvidia-gpu-unlock-module-6_12 = moduleFor pkgs.linuxPackages_6_12;
+        nvidia-gpu-unlock-module-zen = moduleFor pkgs.linuxPackages_zen;
+        nvidia-gpu-unlock-firmware = pkgs.callPackage ./nix/nvidia-gpu-unlock-firmware.nix {
           src = moduleSrc;
           driverVersion = "610.43.03";
           nvidiaKernelSource = pkgs.fetchurl {
@@ -123,7 +123,7 @@
         };
         # Everything, so `nix run .#all` gives the whole toolset.
         all = pkgs.symlinkJoin {
-          name = "gpu-unlock-toolset";
+          name = "nvidia-gpu-unlock-toolset";
           paths = [
             gpumma
             gpu-state
@@ -137,7 +137,7 @@
       checks.${system} = {
         # Runs the same check the module build runs, against synthetic kernel
         # configs, so `nix flake check` catches signing regressions.
-        module-install-check = pkgs.runCommand "gpu-unlock-module-install-check" {
+        module-install-check = pkgs.runCommand "nvidia-gpu-unlock-module-install-check" {
           nativeBuildInputs = [ pkgs.bash pkgs.coreutils pkgs.gnugrep ];
         } ''
           CHECK_SCRIPT=${./nix/check-module-install.sh} bash ${./tests/check-module-install.sh}
@@ -148,7 +148,7 @@
         # runs nix/check-module-install.sh in postInstall, so the signing
         # behaviour of that kernel is asserted for real, not simulated.
       } // pkgs.lib.listToAttrs (map
-        (kp: pkgs.lib.nameValuePair "gpu-unlock-module-${kp.kernel.modDirVersion}" (moduleFor kp))
+        (kp: pkgs.lib.nameValuePair "nvidia-gpu-unlock-module-${kp.kernel.modDirVersion}" (moduleFor kp))
         checkKernels);
 
       devShells.${system}.default = pkgs.mkShell {

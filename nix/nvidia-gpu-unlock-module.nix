@@ -15,7 +15,7 @@
 #     "cat: extra/gpu_unlock.ko.cer: No such file or directory".
 #   * DEPMOD=true stops depmod from touching the live /run/current-system.
 stdenv.mkDerivation (finalAttrs: {
-  pname = "gpu-unlock-module";
+  pname = "nvidia-gpu-unlock-module";
   version = "2.0.0";
 
   inherit src patches;
@@ -70,7 +70,7 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   # Kernels newer than upstream's tested range can need API-compat patches;
-  # gpu-unlock.patches exists so those can be added from the config without
+  # nvidia-gpu-unlock.patches exists so those can be added from the config without
   # editing this file.
   meta = {
     description = "Kernel module unlocking full-rate FP16/BF16/TF32 tensor cores on NVIDIA GeForce";

@@ -4,7 +4,7 @@
  * workload, and device memory copy bandwidth, then prints JSON lines so
  * gpu-bench / gpu-compare can diff a "stock" run against an "unlocked" run.
  *
- * FP32 GEMM and memory bandwidth are controls: gpu-unlock does not touch
+ * FP32 GEMM and memory bandwidth are controls: nvidia-gpu-unlock does not touch
  * them. If they move by more than a few percent between two runs, the
  * machine was not in the same state (clocks, power limit, background load)
  * and the comparison is not trustworthy.
@@ -261,7 +261,7 @@ static void run_transformer(cublasHandle_t h, const GemmType &t, int seq,
   }
 }
 
-/* Control probe: memory copy bandwidth, which gpu-unlock does not touch. */
+/* Control probe: memory copy bandwidth, which nvidia-gpu-unlock does not touch. */
 static void run_mem(int MiB, int iters, int warmup) {
   size_t bytes = (size_t)MiB * 1024u * 1024u;
   void *src = nullptr, *dst = nullptr;

@@ -7,7 +7,7 @@
   gpu-compare stock unlocked --md       # markdown table for a report
 
 The delta column is the headline answer. The control column is the honesty
-check: memory bandwidth and FP32/INT8 GEMM are not touched by gpu-unlock, so
+check: memory bandwidth and FP32/INT8 GEMM are not touched by nvidia-gpu-unlock, so
 if they move by more than a few percent the two runs were not in the same
 machine state (clocks, power limit, background load) and the tensor-core
 delta is not attributable to the unlock.
@@ -20,7 +20,7 @@ import os
 import sys
 import csv as csvmod
 
-# Probes gpu-unlock is expected to move, and probes that must stay flat.
+# Probes nvidia-gpu-unlock is expected to move, and probes that must stay flat.
 CONTROL_PREFIXES = ("mem/", "gemm/fp32", "gemm/int8", "xform/fp32", "xform/int8")
 TENSOR_DTYPES = ("bf16", "fp16", "tf32")
 
@@ -134,7 +134,7 @@ def main():
     # Control check: the honesty gate.
     controls = [r for r in rows if r["control"] and r["delta_pct"] is not None]
     print()
-    print("CONTROL CHECK (must be flat; gpu-unlock does not touch these)")
+    print("CONTROL CHECK (must be flat; nvidia-gpu-unlock does not touch these)")
     drifted = []
     for r in controls:
         flag = "  <-- drift" if abs(r["delta_pct"]) > 3.0 else ""

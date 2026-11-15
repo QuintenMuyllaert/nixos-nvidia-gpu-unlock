@@ -1,4 +1,4 @@
-# gpu-unlock for NixOS
+# nvidia-gpu-unlock for NixOS
 
 A NixOS module for [Zagitta/gpu-unlock](https://github.com/Zagitta/gpu-unlock),
 which restores full-rate FP16/BF16/TF32 tensor-core throughput on NVIDIA GeForce
@@ -36,7 +36,7 @@ power limit), 2026-11-13, ~11 minutes apart. `stock` is the card as shipped;
 Headline from `gpu-compare stock unlocked`: geometric mean **1.695×** across the
 15 `bf16`/`fp16`/`tf32` probes (GEMM at four sizes plus prefill).
 
-Controls, which gpu-unlock does not touch:
+Controls, which nvidia-gpu-unlock does not touch:
 
 | control | delta |
 |---|---|
@@ -64,36 +64,49 @@ Reproduce with the commands under [The benchmark suite](#the-benchmark-suite);
 
 ```nix
 # flake.nix
-inputs.gpu-unlock = {
+inputs.nvidia-gpu-unlock = {
   url = "github:QuintenMuyllaert/nixos-nvidia-gpu-unlock";
   # or, while developing locally:
-  # url = "path:../gpu-unlock";
+  # url = "path:../nvidia-gpu-unlock";
 };
 
 # in a host config
 { inputs, config, ... }:
 {
-  imports = [ inputs.gpu-unlock.nixosModules.gpu-unlock ];
+  imports = [ inputs.nvidia-gpu-unlock.nixosModules.nvidia-gpu-unlock ];
 
-  gpu-unlock.enable = true;
-  gpu-unlock.targets = [ "0000:e1:00.0" ];
-  gpu-unlock.resume = true;   # keep the unlock across suspend
+  nvidia-gpu-unlock.enable = true;
+  nvidia-gpu-unlock.targets = [ "0000:e1:00.0" ];
+  nvidia-gpu-unlock.resume = true;   # keep the unlock across suspend
 }
 ```
 
 Then `nixos-rebuild switch` and **reboot**. The unlock has to run before the
 NVIDIA driver binds the card, which means the initrd. Loading the module by hand
 after boot does nothing: the driver has already initialised the card, and
-gpu-unlock refuses a card another driver has initialised.
+nvidia-gpu-unlock refuses a card another driver has initialised.
 
 `"all"` works on a single-GPU machine and is the default. With two cards, list
 both addresses. The display card gets unlocked too, and its boot framebuffer is
 removed just before that card's reset, so the screen goes blank from the reset
 until `nvidia-drm` takes over.
 
+**Why the name carries an `nvidia-` prefix.** nixpkgs already ships a
+`gpu-unlock` package: `pkgs/os-specific/linux/gpu-unlock`, added 2026-10-29,
+pinned to the same upstream revision this flake pins, exposed as
+`linuxPackages.gpu-unlock` and not at the top level. It builds the same
+`gpu_unlock.ko`, so two of them under one name is a confusion waiting to happen.
+Every attribute, option and derivation here is therefore `nvidia-gpu-unlock*`.
+Two names are not ours to change: the kernel module is still `gpu_unlock`,
+because upstream's `Kbuild` sets `obj-m += gpu_unlock.o`, and the firmware
+directory is still `lib/firmware/gpu-unlock/`, because upstream's `recipes.h`
+hardcodes 16 `request_firmware()` paths under it. nixpkgs has the package but no
+NixOS module for it; the initrd ordering, the signing-aware install check and
+the benchmark suite are what this flake adds.
+
 ### Finding the PCI address
 
-Run this on the machine that will run gpu-unlock. On NixOS, `lspci` is at
+Run this on the machine that will run nvidia-gpu-unlock. On NixOS, `lspci` is at
 `/run/current-system/sw/bin/lspci`.
 
 ```bash
@@ -101,7 +114,7 @@ lspci -Dd 10de:
 ```
 
 `10de` is NVIDIA's PCI vendor id, `-D` forces the full domain prefix, so the
-output starts with exactly the string `gpu-unlock.targets` wants:
+output starts with exactly the string `nvidia-gpu-unlock.targets` wants:
 
 ```
 0000:e1:00.0 VGA compatible controller: NVIDIA Corporation GA102 [GeForce RTX 3090] (rev a1)
@@ -160,22 +173,22 @@ the unlock targets.
 
 | option | default | what it does |
 |---|---|---|
-| `gpu-unlock.enable` | `false` | everything is `mkIf`; disabling removes the module, firmware, service and kernel params from the system |
-| `gpu-unlock.targets` | `[ "all" ]` | PCI addresses (`lspci -D` form) or `"all"` |
-| `gpu-unlock.resume` | `true` | re-unlock after suspend-to-RAM. `false` leaves the card at half speed on resume |
-| `gpu-unlock.driverVersion` | `"610.43.03"` | the NVIDIA release upstream's firmware is derived from, independent of the driver you have installed |
-| `gpu-unlock.src` | upstream rev `7eb51bccae0a…` | bump to update; the hash is checked |
-| `gpu-unlock.patches` | `[ ]` | API-compat patches for kernels outside upstream's tested range |
-| `gpu-unlock.nvidiaKernelSource` / `nvidiaInstaller` | official NVIDIA downloads, hashed | inputs for firmware extraction |
-| `gpu-unlock.softdep` | `true` | writes `softdep nvidia pre: gpu_unlock` with `mkBefore` |
-| `gpu-unlock.initrdService` | `true` | systemd unit in the initrd, ordered before `systemd-udevd` |
-| `gpu-unlock.package` | built for `config.boot.kernelPackages` | override to use a patched module build |
+| `nvidia-gpu-unlock.enable` | `false` | everything is `mkIf`; disabling removes the module, firmware, service and kernel params from the system |
+| `nvidia-gpu-unlock.targets` | `[ "all" ]` | PCI addresses (`lspci -D` form) or `"all"` |
+| `nvidia-gpu-unlock.resume` | `true` | re-unlock after suspend-to-RAM. `false` leaves the card at half speed on resume |
+| `nvidia-gpu-unlock.driverVersion` | `"610.43.03"` | the NVIDIA release upstream's firmware is derived from, independent of the driver you have installed |
+| `nvidia-gpu-unlock.src` | upstream rev `7eb51bccae0a…` | bump to update; the hash is checked |
+| `nvidia-gpu-unlock.patches` | `[ ]` | API-compat patches for kernels outside upstream's tested range |
+| `nvidia-gpu-unlock.nvidiaKernelSource` / `nvidiaInstaller` | official NVIDIA downloads, hashed | inputs for firmware extraction |
+| `nvidia-gpu-unlock.softdep` | `true` | writes `softdep nvidia pre: gpu_unlock` with `mkBefore` |
+| `nvidia-gpu-unlock.initrdService` | `true` | systemd unit in the initrd, ordered before `systemd-udevd` |
+| `nvidia-gpu-unlock.package` | built for `config.boot.kernelPackages` | override to use a patched module build |
 
 The initrd unit is what makes the ordering hold. Stage 1 is systemd in current
 nixpkgs (scripted stage 1 was removed in 26.11), so a unit ordered before
 `systemd-udevd` puts the unlock before any driver probes the card.
 
-`gpu-unlock.resume` defaults to `true`, so the card is re-unlocked on resume
+`nvidia-gpu-unlock.resume` defaults to `true`, so the card is re-unlocked on resume
 from suspend-to-RAM. Setting it to `false` leaves the card at half speed after
 every suspend, which is the behaviour to expect if you are porting a config that
 passes `gpu_unlock.resume=0` on the kernel command line.
@@ -201,12 +214,12 @@ installed, because the CUDA libraries are baked into the derivation's RPATH.
 ### Protocol
 
 ```bash
-# 1. BEFORE: gpu-unlock disabled, rebooted, card in stock state
+# 1. BEFORE: nvidia-gpu-unlock disabled, rebooted, card in stock state
 gpu-bench stock
 
 # 2. add the config, nixos-rebuild switch, reboot
 
-# 3. AFTER: gpu-unlock enabled
+# 3. AFTER: nvidia-gpu-unlock enabled
 gpu-bench unlocked
 
 # 4. the answer
@@ -223,7 +236,7 @@ on a 3090.
 
 ### Why the comparison can be trusted
 
-FP32 GEMM and memory bandwidth are in the suite as controls. gpu-unlock does not
+FP32 GEMM and memory bandwidth are in the suite as controls. nvidia-gpu-unlock does not
 touch them. If they move by more than 3% between your two runs, the machine was
 not in the same state (clocks, power limit, background load, thermal
 throttling), and `gpu-compare` says the tensor delta is not attributable to the
@@ -243,18 +256,18 @@ llama-bench -m /path/to/model.gguf -p 2048 -n 128 -r 5   # before and after
 ## Layout
 
 ```
-nix/gpu-unlock.nix             the NixOS module (options and config, all mkIf)
-nix/gpu-unlock-module.nix      gpu_unlock.ko built against config.boot.kernelPackages
-nix/gpu-unlock-firmware.nix    firmware extracted from official NVIDIA inputs
-nix/gpumma.nix                 CUDA benchmark derivation
-bench/gpumma.cu                the probe
-bench/gpu-state.sh             unlock detection and state snapshot
-bench/gpu-bench.sh             labelled run driver
-bench/summarize.py             raw.jsonl + sampler.csv -> summary.json
-bench/compare.py               before/after delta and control check
-nix/check-module-install.sh    signing-aware install check, used by the build
-tests/check-module-install.sh  12-case test for the above
-flake.nix                      nixosModules.gpu-unlock, packages, checks, devShell
+nix/nvidia-gpu-unlock.nix           the NixOS module (options and config, all mkIf)
+nix/nvidia-gpu-unlock-module.nix    gpu_unlock.ko built against config.boot.kernelPackages
+nix/nvidia-gpu-unlock-firmware.nix  firmware extracted from official NVIDIA inputs
+nix/gpumma.nix                      CUDA benchmark derivation
+bench/gpumma.cu                     the probe
+bench/gpu-state.sh                  unlock detection and state snapshot
+bench/gpu-bench.sh                  labelled run driver
+bench/summarize.py                  raw.jsonl + sampler.csv -> summary.json
+bench/compare.py                    before/after delta and control check
+nix/check-module-install.sh         signing-aware install check, used by the build
+tests/check-module-install.sh       12-case test for the above
+flake.nix                           nixosModules.nvidia-gpu-unlock, packages, checks, devShell
 ```
 
 `nix build .#all` builds the whole toolset; `nix run .#all` puts it on PATH.
@@ -314,7 +327,7 @@ The check reads the kernel's own
   signatures, and the aggregator's `cat` succeeds, appending zero bytes.
 - kernel config unreadable: empty certificate created, reported as such.
 
-`nix build .#gpu-unlock-module` runs the check, so it names the reason at build
+`nix build .#nvidia-gpu-unlock-module` runs the check, so it names the reason at build
 time instead of failing later inside the initrd build.
 
 An unsigned module loads fine when the kernel does not enforce signing. If
@@ -334,7 +347,7 @@ cases pass.
 
 ## Custom kernels
 
-`gpu-unlock.package` is computed from `config.boot.kernelPackages`, so a kernel
+`nvidia-gpu-unlock.package` is computed from `config.boot.kernelPackages`, so a kernel
 you set yourself is used automatically. A build against a custom `linux-7.2.6`
 failed here in `installPhase`: the module compiled (`CC`, `LD`, `MODPOST`, `BTF`)
 and `INSTALL`/`STRIP`/`XZ` ran, then the old `postInstall` demanded a
@@ -344,10 +357,10 @@ kernel cannot sign. Nothing to change on your side; the fix is in the derivation
 To build for a specific kernel family without touching a config:
 
 ```bash
-nix build .#gpu-unlock-module-zen    # 7.2.15-zen1, the 7.2 API family
-nix build .#gpu-unlock-module-lts    # pkgs.linuxPackages
-nix build .#gpu-unlock-module-6_12
-nix build .#gpu-unlock-module        # linuxPackages_latest
+nix build .#nvidia-gpu-unlock-module-zen    # 7.2.15-zen1, the 7.2 API family
+nix build .#nvidia-gpu-unlock-module-lts    # pkgs.linuxPackages
+nix build .#nvidia-gpu-unlock-module-6_12
+nix build .#nvidia-gpu-unlock-module        # linuxPackages_latest
 ```
 
 `nix flake check` builds all four plus the signing test and reports `all checks
@@ -390,19 +403,19 @@ produce them.
   `linuxPackages` (6.18.62), `linuxPackages_6_12` (6.12.116), `linuxPackages_zen`
   (7.2.15-zen1) and `linuxPackages_latest` (7.3.3), and `nix flake check` builds
   the module against all four. Kernels outside upstream's tested range may need
-  a patch in `gpu-unlock.patches`; the build fails loudly, not silently.
+  a patch in `nvidia-gpu-unlock.patches`; the build fails loudly, not silently.
 - Blackwell is not supported upstream. GA102 (RTX 3090) is the most-tested
   target.
 - Laptops: the card must never be fully powered off, or the unlock resets
   silently.
-- `gpu-unlock.driverVersion` is upstream's pinned reference (610.43.03) and is
+- `nvidia-gpu-unlock.driverVersion` is upstream's pinned reference (610.43.03) and is
   independent of the driver you have installed. The unlock does not need redoing
   when the driver updates.
 - Suspend-to-RAM powers the card off and resets the selectors. `resume = true`,
   the default, re-unlocks on resume through the module's suspend notifier.
   `resume = false` leaves the card at half speed.
 - Upstream moves quickly and carries a large backlog of open issues and pull
-  requests; API-compat patches for newer kernels land there. `gpu-unlock.patches`
+  requests; API-compat patches for newer kernels land there. `nvidia-gpu-unlock.patches`
   is the escape hatch: drop a `.patch` from a pull request in without editing
   these files.
 
@@ -414,12 +427,12 @@ no top-level `meta.license`. What is declared, per derivation:
 | part | declared licence |
 |---|---|
 | `gpumma`, `gpu-summarize`, `gpu-compare` | MIT (`nix/gpumma.nix`, `flake.nix`) |
-| `gpu_unlock.ko` build | GPL-2.0-only (`nix/gpu-unlock-module.nix`) |
-| extracted firmware | GPL-2.0-only plus NVIDIA's redistributable-firmware terms (`nix/gpu-unlock-firmware.nix`) |
-| `nix/gpu-unlock.nix`, `gpu-state`, `gpu-bench`, the bench scripts | nothing declared |
+| `gpu_unlock.ko` build | GPL-2.0-only (`nix/nvidia-gpu-unlock-module.nix`) |
+| extracted firmware | GPL-2.0-only plus NVIDIA's redistributable-firmware terms (`nix/nvidia-gpu-unlock-firmware.nix`) |
+| `nix/nvidia-gpu-unlock.nix`, `gpu-state`, `gpu-bench`, the bench scripts | nothing declared |
 
-`nix/gpu-unlock-firmware.nix` installs `NVIDIA-LICENSE` and upstream's
-`firmware/NOTICE.md` into `$out/share/licenses/gpu-unlock-firmware/`.
+`nix/nvidia-gpu-unlock-firmware.nix` installs `NVIDIA-LICENSE` and upstream's
+`firmware/NOTICE.md` into `$out/share/licenses/nvidia-gpu-unlock-firmware/`.
 
 Upstream [Zagitta/gpu-unlock](https://github.com/Zagitta/gpu-unlock) has no
 top-level `LICENSE` either: GitHub reports no licence for the repository, and
@@ -431,7 +444,7 @@ Python and shell files, including `.github/ci/module.sh` and
 full text), `licenses/NVIDIA-MIT.txt` and `licenses/CMP40HX-MIT.txt` (notices
 for NVIDIA source and an EFI reference it audited), and `firmware/NOTICE.md`.
 
-That per-file uniformity is the reason `nix/gpu-unlock-module.nix` declares
+That per-file uniformity is the reason `nix/nvidia-gpu-unlock-module.nix` declares
 `gpl2Only`: the `.ko` this flake builds *is* upstream's GPL-2.0-only code
 compiled, so no other licence could apply to it.
 
@@ -444,5 +457,5 @@ distribution on open-source kernels with unchanged binary files), and that
 "personal local packaging is the initial delivery target" with "redistribution
 approval is not claimed". This repo commits no blobs: the firmware is extracted
 at build time from `fetchurl`-pinned official NVIDIA downloads, so a binary cache
-substituting `gpu-unlock-firmware` is a separate distribution act from a source
+substituting `nvidia-gpu-unlock-firmware` is a separate distribution act from a source
 build.
