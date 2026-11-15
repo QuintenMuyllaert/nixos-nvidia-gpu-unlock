@@ -434,3 +434,15 @@ for NVIDIA source and an EFI reference it audited), and `firmware/NOTICE.md`.
 That per-file uniformity is the reason `nix/gpu-unlock-module.nix` declares
 `gpl2Only`: the `.ko` this flake builds *is* upstream's GPL-2.0-only code
 compiled, so no other licence could apply to it.
+
+One caveat upstream states about the firmware, worth reading before you publish a
+binary cache of this flake. `firmware/NOTICE.md` says the extracted blobs come
+from the NVIDIA 610.43.03 package, that the open-module licence in NVIDIA's
+source archive does **not** license NVIDIA firmware, that the binary package
+carries the NVIDIA Driver License Agreement (its section 1.1(d) covers
+distribution on open-source kernels with unchanged binary files), and that
+"personal local packaging is the initial delivery target" with "redistribution
+approval is not claimed". This repo commits no blobs: the firmware is extracted
+at build time from `fetchurl`-pinned official NVIDIA downloads, so a binary cache
+substituting `gpu-unlock-firmware` is a separate distribution act from a source
+build.
