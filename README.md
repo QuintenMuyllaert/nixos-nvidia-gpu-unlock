@@ -422,7 +422,15 @@ no top-level `meta.license`. What is declared, per derivation:
 `firmware/NOTICE.md` into `$out/share/licenses/gpu-unlock-firmware/`.
 
 Upstream [Zagitta/gpu-unlock](https://github.com/Zagitta/gpu-unlock) has no
-top-level `LICENSE` either; it ships `licenses/GPL-2.0.txt`,
-`licenses/NVIDIA-MIT.txt`, `licenses/CMP40HX-MIT.txt` and `firmware/NOTICE.md`.
-The module code is GPL-2.0, which is why `nix/gpu-unlock-module.nix` declares
-`gpl2Only`.
+top-level `LICENSE` either: GitHub reports no licence for the repository, and
+its `/license` API endpoint 404s. What it does have is a per-file
+`SPDX-License-Identifier: GPL-2.0-only` header on all 32 of its C, header,
+Python and shell files, including `.github/ci/module.sh` and
+`packaging/snapshot.sh`, plus `MODULE_LICENSE("GPL")` in `main.c` and a
+`License GPL-2.0` badge in its README. It ships `licenses/GPL-2.0.txt` (the
+full text), `licenses/NVIDIA-MIT.txt` and `licenses/CMP40HX-MIT.txt` (notices
+for NVIDIA source and an EFI reference it audited), and `firmware/NOTICE.md`.
+
+That per-file uniformity is the reason `nix/gpu-unlock-module.nix` declares
+`gpl2Only`: the `.ko` this flake builds *is* upstream's GPL-2.0-only code
+compiled, so no other licence could apply to it.
